@@ -1,0 +1,47 @@
+version: '3.8'
+
+services:
+  law-rag:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: law-rag-service
+    ports:
+      - "8000:8000"
+    environment:
+      - LLM_API_BASE=${LLM_API_BASE:-http://host.docker.internal:3000/v1}
+      - LLM_API_KEY=${LLM_API_KEY:-sk-empty}
+      - LLM_MODEL=${LLM_MODEL:-gpt-3.5-turbo}
+      - EMBEDDING_MODEL=shibing624/text2vec-base-chinese
+      - LAW_INDEX_PATH=/app/data/indexes/law.index
+      - CASE_INDEX_PATH=/app/data/indexes/case.index
+      - LAW_DATA_PATH=/app/data/laws
+    volumes:
+      - ./data/indexes:/app/data/indexes  # 索引文件挂载
+      - ./data/laws:/app/data/laws        # 法律数据挂载
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 32G
+
+  # 可选：前端 nginx 服务
+  # law-rag-web:
+  #   image: nginx:alpine
+  #   container_name: law-rag-web
+  #   ports:
+  #     - "80:80"
+  #   volumes:
+  #     - ./web:/usr/share/nginx/html:ro
+  #   depends_on:
+  #     - law-rag
+
+networks:
+  default:
+    name: law-rag-network

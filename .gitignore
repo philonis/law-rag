@@ -1,0 +1,57 @@
+# Environment & secrets
+.env
+.env.local
+.env.*
+*.env
+config.json
+
+# Data
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Indexes
+*.index
+*.index.*
+data/indexes/
+*.faiss
+*.pkl
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+ENV/
+.eggs/
+*.egg-info/
+
+# Node
+node_modules/
+npm-debug.log*
+web/dist/
+web/.vite/
+
+# Logs
+*.log
+/tmp/
+logs/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Models
+models/
+checkpoints/
+*.bin
+*.safetensors
+*.onnx

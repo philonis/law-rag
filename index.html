@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>小律宝 - 法律AI工作台</title>
+<script src="https://cdn.bootcdn.net/ajax/libs/vue/3.4.21/vue.global.prod.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{height:100vh;width:100vw;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;background:#f8f9fa;color:#1a1a2e;font-size:14px}
+#app{display:flex;height:100vh;width:100vw;overflow:hidden}
+.rz{width:4px;background:#e2e8f0;cursor:col-resize;flex-shrink:0;transition:background .15s}
+.rz:hover,.rz.active{background:#2563eb}
+.left{width:280px;flex-shrink:0;display:flex;flex-direction:column;background:#fff;border-right:1px solid #e2e8f0}
+.ph{height:56px;padding:0 16px;background:#1a1a2e;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.ph h1{color:#fff;font-size:18px;font-weight:700}
+.ph button{background:#2563eb;color:#fff;border:none;border-radius:6px;padding:6px 12px;font-size:12px;cursor:pointer}
+.ph button:hover{background:#1d4ed8}
+.case-scroll{flex:1;overflow-y:auto;min-height:0}
+.case-title{font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.1em;padding:14px 12px 6px}
+.case-item{padding:9px 12px;margin:1px 8px;border-radius:8px;cursor:pointer;font-size:12px;color:#475569;display:flex;align-items:center;gap:8px;transition:background .15s}
+.case-item:hover{background:#f8fafc}
+.case-item.active{background:#eff6ff;color:#2563eb;font-weight:600}
+.dot{width:6px;height:6px;border-radius:50%;background:#cbd5e1;flex-shrink:0}
+.case-item.active .dot{background:#2563eb}
+.facts-w{padding:16px;flex-shrink:0;border-top:1px solid #f1f5f9}
+.facts-w label{display:block;font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.1em;margin-bottom:8px}
+textarea{width:100%;height:140px;border:1px solid #e2e8f0;border-radius:8px;padding:12px;font-size:12px;resize:none;outline:none;font-family:inherit;background:#f8fafc}
+textarea:focus{border-color:#2563eb}
+.mid{flex:1;display:flex;flex-direction:column;min-width:0;background:#fff}
+.mid-head{height:56px;border-bottom:1px solid #f1f5f9;display:flex;align-items:center;padding:0 24px;justify-content:space-between;flex-shrink:0}
+.mid-head-l{display:flex;align-items:center;gap:8px}
+.logo{width:16px;height:16px;background:#2563eb;border-radius:4px}
+.mid-head h2{font-size:14px;font-weight:700;color:#334155}
+.badge{font-size:11px;background:#f1f5f9;color:#64748b;padding:2px 10px;border-radius:9999px}
+.chat{flex:1;overflow-y:auto;padding:24px;display:flex;flex-direction:column;gap:12px;background:#fcfcfc}
+.msg-u{align-self:flex-end;max-width:75%;background:#2563eb;color:#fff;padding:12px 16px;border-radius:16px 16px 4px 16px;font-size:14px;line-height:1.6}
+.msg-a{align-self:flex-start;max-width:75%;background:#fff;border:1px solid #f1f5f0;padding:12px 16px;border-radius:4px 16px 16px 16px;font-size:14px;line-height:1.6;box-shadow:0 1px 3px rgba(0,0,0,.05);white-space:pre-wrap;word-break:break-word}
+.msg-a pre{white-space:pre-wrap;word-break:break-word;font-family:inherit}
+.placeholder{text-align:center;color:#94a3b8;font-size:13px;padding:60px 0}
+.loading{display:flex;align-items:center;gap:8px;color:#94a3b8;font-size:13px;font-style:italic}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid #93c5fd;border-top-color:#2563eb;border-radius:50%;animation:spin 1s linear infinite}
+.input-area{padding:16px 24px;border-top:1px solid #f1f5f9;flex-shrink:0}
+.input-row{display:flex;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden}
+.input-row input{flex:1;border:none;outline:none;padding:12px 16px;font-size:14px;font-family:inherit}
+.send-btn{background:#2563eb;color:#fff;border:none;padding:0 20px;cursor:pointer;font-size:14px;white-space:nowrap}
+.send-btn:disabled{background:#93c5fd;cursor:not-allowed}
+.right{width:420px;flex-shrink:0;display:flex;flex-direction:column;background:#f8fafc;border-left:1px solid #e2e8f0}
+.right-head{height:56px;padding:0 16px;background:#fff;border-bottom:1px solid #e2e8f0;display:flex;align-items:center;justify-content:space-between;flex-shrink:0}
+.right-head-l{display:flex;align-items:center;gap:8px;font-weight:700;color:#334155;font-size:14px}
+.gen-btn{background:#2563eb;color:#fff;border:none;border-radius:8px;padding:6px 14px;font-size:12px;font-weight:700;cursor:pointer}
+.gen-btn:disabled{background:#93c5fd;cursor:not-allowed}
+.tabs{display:flex;background:#fff;border-bottom:1px solid #e2e8f0;flex-shrink:0}
+.tab{flex:1;text-align:center;padding:12px;font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;cursor:pointer;border-bottom:2px solid transparent;transition:all .15s}
+.tab.active{color:#2563eb;border-bottom-color:#2563eb}
+.right-body{flex:1;overflow-y:auto;min-height:0}
+.doc-card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;margin:16px;padding:20px;min-height:300px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.doc-label{font-size:11px;font-weight:700;color:#2563eb;text-transform:uppercase;letter-spacing:.1em;margin-bottom:16px}
+.doc-content{font-size:13px;line-height:1.8;color:#334155;white-space:pre-wrap;word-break:break-word}
+.doc-actions{display:flex;gap:8px;margin-top:16px}
+.doc-btn{border:1px solid #e2e8f0;color:#64748b;font-size:12px;padding:6px 14px;border-radius:6px;cursor:pointer;background:#fff}
+.doc-btn:hover{background:#f8fafc}
+.doc-loading{color:#94a3b8;font-size:13px;padding:20px;text-align:center}
+.hyp-section{padding:16px;border-top:1px solid #f1f5f9}
+.hyp-title{font-size:11px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:.1em;margin-bottom:10px}
+.hyp-item{display:flex;align-items:flex-start;gap:8px;padding:8px 0;border-bottom:1px solid #f8fafc}
+.hyp-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:4px}
+.hyp-dot.pending{background:#f59e0b}
+.hyp-dot.supported{background:#16a34a}
+.hyp-dot.unsupported{background:#dc2626}
+.hyp-text{flex:1;font-size:12px;color:#475569;line-height:1.5}
+.hyp-verify{display:flex;gap:4px}
+.hyp-btn{padding:2px 8px;font-size:11px;border-radius:4px;cursor:pointer;border:1px solid #e2e8f0;background:#fff;color:#64748b}
+.hyp-btn:hover{background:#f8fafc}
+.err-box{margin:0 24px 8px;padding:8px 14px;background:#fef2f2;color:#dc2626;font-size:12px;border-radius:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="left">
+    <div class="ph">
+      <h1>小律宝</h1>
+      <button @click="createCase">+ 新建案件</button>
+    </div>
+    <div class="case-scroll">
+      <div class="case-title">案件列表</div>
+      <div v-for="c in cases" :key="c.id"
+        class="case-item" :class="{active: currentCase && c.id === currentCase.id}"
+        @click="selectCase(c)">
+        <div class="dot"></div>
+        <span>{{ c.name }}</span>
+      </div>
+      <div v-if="cases.length === 0" style="padding:20px;text-align:center;color:#94a3b8;font-size:12px">
+        暂无案件
+      </div>
+    </div>
+    <div class="facts-w">
+      <label>案情录入</label>
+      <textarea v-model="factsInput" placeholder="请输入案情描述..."></textarea>
+      <div style="margin-top:8px;display:flex;gap:8px">
+        <button class="gen-btn" style="flex:1" @click="updateFacts" :disabled="!currentCase || !factsInput.trim()">保存案情</button>
+        <button class="gen-btn" style="flex:1;background:#16a34a" @click="startAnalysis" :disabled="!currentCase || !factsInput.trim() || analyzing">开始分析</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="rz" @mousedown="startRZ('L')"></div>
+
+  <div class="mid">
+    <div class="mid-head">
+      <div class="mid-head-l">
+        <div class="logo"></div>
+        <h2>{{ currentCase ? currentCase.name : '智能推理 Copilot' }}</h2>
+      </div>
+      <span class="badge">V1.0</span>
+    </div>
+    <div class="chat" ref="chatEl">
+      <div v-if="messages.length === 0" class="placeholder">
+        选择或新建案件，开始法律分析...
+      </div>
+      <template v-for="(m, i) in messages" :key="i">
+        <div :class="m.role === 'user' ? 'msg-u' : 'msg-a'">
+          <pre>{{ m.content }}</pre>
+        </div>
+      </template>
+      <div v-if="loading" class="loading">
+        <span class="spin"></span> 分析中...
+      </div>
+      <div v-if="error" class="err-box">{{ error }}</div>
+    </div>
+    <div class="input-area">
+      <div class="input-row">
+        <input v-model="chatInput" @keydown.enter="sendMessage"
+          :placeholder="currentCase ? '继续询问法律细节...' : '请先选择或新建案件'" :disabled="!currentCase || loading"/>
+        <button class="send-btn" @click="sendMessage" :disabled="!currentCase || !chatInput.trim() || loading">发送</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="rz" @mousedown="startRZ('R')"></div>
+
+  <div class="right">
+    <div class="right-head">
+      <div class="right-head-l">
+        <div class="logo"></div>
+        标准文书
+      </div>
+      <button class="gen-btn" @click="generateDocs" :disabled="!currentCase || genLoading">
+        {{ genLoading ? '生成中...' : '生成文书' }}
+      </button>
+    </div>
+    <div class="tabs">
+      <div v-for="t in tabs" :key="t.k" class="tab" :class="{active: activeTab === t.k}" @click="activeTab = t.k">{{ t.label }}</div>
+    </div>
+    <div class="right-body">
+      <div v-if="!currentCase" class="doc-loading" style="padding:40px;text-align:center;color:#94a3b8">
+        请先选择或创建案件
+      </div>
+      <div v-else-if="genLoading" class="doc-loading">
+        <span class="spin" style="margin-right:8px"></span> 正在生成文书...
+      </div>
+      <div v-else-if="docContent" class="doc-card">
+        <div class="doc-label">{{ docTitle }}</div>
+        <div class="doc-content">{{ docContent }}</div>
+        <div class="doc-actions">
+          <button class="doc-btn" @click="copyDoc">复制</button>
+        </div>
+      </div>
+      <div v-else class="doc-card" style="display:flex;align-items:center;justify-content:center;min-height:300px;color:#94a3b8;font-size:13px">
+        点击上方「生成文书」按钮
+      </div>
+
+      <!-- 假设验证 -->
+      <div v-if="currentCase && hypotheses.length > 0" class="hyp-section">
+        <div class="hyp-title">假设验证</div>
+        <div v-for="h in hypotheses" :key="h.id" class="hyp-item">
+          <div class="hyp-dot" :class="h.status || 'pending'"></div>
+          <div class="hyp-text">{{ h.text }}</div>
+          <div class="hyp-verify">
+            <button class="hyp-btn" @click="verifyHyp(h.id, 'supported')" :disabled="h.status === 'supported'">✓ 成立</button>
+            <button class="hyp-btn" @click="verifyHyp(h.id, 'unsupported')" :disabled="h.status === 'unsupported'">✗ 不成立</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 时间线 -->
+      <div v-if="currentCase && timeline.length > 0" class="hyp-section">
+        <div class="hyp-title">案件时间线</div>
+        <div v-for="e in timeline" :key="e.id" class="hyp-item" style="border-bottom:1px solid #f1f5f9">
+          <div style="font-size:11px;color:#94a3b8;flex-shrink:0;width:60px">{{ e.created_at ? e.created_at.slice(5,10) : '' }}</div>
+          <div class="hyp-text">{{ e.content }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const { createApp, ref, reactive, nextTick, onMounted } = Vue;
+
+createApp({
+  setup() {
+    const API = 'http://192.168.3.182:8000/api';
+    const cases = ref([]);
+    const currentCase = ref(null);
+    const messages = ref([]);
+    const hypotheses = ref([]);
+    const timeline = ref([]);
+    const chatInput = ref('');
+    const factsInput = ref('');
+    const loading = ref(false);
+    const genLoading = ref(false);
+    const analyzing = ref(false);
+    const error = ref('');
+    const activeTab = ref('evidence');
+    const docContent = ref('');
+    const chatEl = ref(null);
+    let rzDir = null, rzStartX = 0, rzStartW = 280;
+
+    const tabs = [
+      {k:'evidence', label:'证据需求'},
+      {k:'risk',     label:'风险评估'},
+      {k:'tips',     label:'诉讼提示'}
+    ];
+
+    const tabTitles = {evidence:'证据需求清单', risk:'风险评估报告', tips:'诉讼风险提示'};
+    const docTitle = () => tabTitles[activeTab.value] || '';
+
+    function api(path, opts = {}) {
+      return fetch(API + path, {
+        headers: {'Content-Type':'application/json', ...opts.headers},
+        ...opts,
+        body: opts.body ? JSON.stringify(opts.body) : undefined
+      }).then(r => r.json());
+    }
+
+    function scrollBottom() {
+      nextTick(() => {
+        if (chatEl.value) chatEl.value.scrollTop = chatEl.value.scrollHeight;
+      });
+    }
+
+    async function loadCases() {
+      const data = await api('/cases');
+      if (Array.isArray(data)) cases.value = data;
+      else if (data.cases) cases.value = data.cases;
+    }
+
+    async function selectCase(c) {
+      currentCase.value = c;
+      factsInput.value = c.facts || '';
+      messages.value = [];
+      error.value = '';
+      docContent.value = '';
+      // 加载假设和时间线
+      const [hyps, tl] = await Promise.all([
+        api(`/cases/${c.id}/hypotheses`).catch(() => []),
+        api(`/cases/${c.id}/timeline`).catch(() => [])
+      ]);
+      hypotheses.value = Array.isArray(hyps) ? hyps : (hyps.hypotheses || []);
+      timeline.value = Array.isArray(tl) ? tl : (tl.entries || []);
+    }
+
+    async function createCase() {
+      const name = prompt('请输入案件名称：');
+      if (!name || !name.trim()) return;
+      const data = await api('/cases', {
+        method: 'POST',
+        body: { name: name.trim(), facts: '' }
+      });
+      await loadCases();
+      if (data.id || data.case_id) {
+        const found = cases.value.find(c => (c.id || c.case_id) === (data.id || data.case_id));
+        if (found) selectCase(found);
+      }
+    }
+
+    async function updateFacts() {
+      if (!currentCase.value) return;
+      const id = currentCase.value.id || currentCase.value.case_id;
+      await api(`/cases/${id}`, {
+        method: 'PUT',
+        body: { facts: factsInput.value }
+      }).catch(() => {});
+      currentCase.value.facts = factsInput.value;
+    }
+
+    async function startAnalysis() {
+      if (!currentCase.value || !factsInput.value.trim()) return;
+      await updateFacts();
+      analyzing.value = true;
+      loading.value = true;
+      error.value = '';
+      messages.value = [];
+      scrollBottom();
+
+      const id = currentCase.value.id || currentCase.value.case_id;
+      const data = await api(`/cases/${id}/chat`, {
+        method: 'POST',
+        body: { question: factsInput.value, user_type: 'lawyer' }
+      }).catch(err => ({ error: '网络错误：' + err.message }));
+
+      analyzing.value = false;
+      loading.value = false;
+
+      if (data.error) {
+        error.value = data.error;
+      } else {
+        messages.value.push({ role: 'user', content: factsInput.value });
+        messages.value.push({ role: 'assistant', content: data.answer || '（无响应）' });
+        if (data.sources && data.sources.length > 0) {
+          const srcList = data.sources.map(s => s.title || s.content || JSON.stringify(s)).join('\n');
+          messages.value.push({ role: 'assistant', content: '【参考来源】\n' + srcList });
+        }
+      }
+      scrollBottom();
+      // 刷新假设
+      const hyps = await api(`/cases/${id}/hypotheses`).catch(() => []);
+      hypotheses.value = Array.isArray(hyps) ? hyps : (hyps.hypotheses || []);
+    }
+
+    async function sendMessage() {
+      const q = chatInput.value.trim();
+      if (!q || !currentCase.value || loading.value) return;
+      messages.value.push({ role: 'user', content: q });
+      chatInput.value = '';
+      loading.value = true;
+      error.value = '';
+      scrollBottom();
+
+      const id = currentCase.value.id || currentCase.value.case_id;
+      const data = await api(`/cases/${id}/chat`, {
+        method: 'POST',
+        body: { question: q, user_type: 'lawyer' }
+      }).catch(err => ({ error: '网络错误：' + err.message }));
+
+      loading.value = false;
+      if (data.error) {
+        error.value = data.error;
+      } else {
+        messages.value.push({ role: 'assistant', content: data.answer || '（无响应）' });
+        if (data.sources && data.sources.length > 0) {
+          const srcList = data.sources.slice(0,5).map(s => s.title || s.content || JSON.stringify(s)).join('\n');
+          messages.value.push({ role: 'assistant', content: '【参考来源】\n' + srcList });
+        }
+      }
+      scrollBottom();
+    }
+
+    async function generateDocs() {
+      if (!currentCase.value) return;
+      genLoading.value = true;
+      docContent.value = '';
+      const id = currentCase.value.id || currentCase.value.case_id;
+      const data = await api(`/cases/${id}/documents/generate`, {
+        method: 'POST',
+        body: { document_type: activeTab.value }
+      }).catch(err => ({ error: '网络错误：' + err.message }));
+      genLoading.value = false;
+      if (data.error || data.detail) {
+        docContent.value = '生成失败：' + (data.error || data.detail);
+      } else if (data.documents && data.documents.length > 0) {
+        // 找匹配类型的文档
+        const typeMap = { evidence: 'accusation', risk: 'defense', tips: 'verdict' };
+        const targetType = typeMap[activeTab.value] || activeTab.value;
+        const doc = data.documents.find(d => d.type === targetType) || data.documents[0];
+        docContent.value = doc.content || JSON.stringify(doc, null, 2);
+      } else {
+        docContent.value = JSON.stringify(data, null, 2);
+      }
+    }
+
+    async function verifyHyp(hypId, status) {
+      await api(`/hypotheses/${hypId}/verify`, {
+        method: 'POST',
+        body: { status }
+      }).catch(() => {});
+      const hyps = await api(`/cases/${currentCase.value.id || currentCase.value.case_id}/hypotheses`).catch(() => []);
+      hypotheses.value = Array.isArray(hyps) ? hyps : (hyps.hypotheses || []);
+    }
+
+    function copyDoc() {
+      navigator.clipboard.writeText(docContent.value);
+    }
+
+    function startRZ(dir, e) {
+      rzDir = dir;
+      rzStartX = e.clientX;
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+      document.addEventListener('mousemove', onRZMove);
+      document.addEventListener('mouseup', onRZUp);
+    }
+
+    function onRZMove(e) {
+      // 简化处理：拖拽不做宽度实时调整，仅记录
+    }
+
+    function onRZUp() {
+      rzDir = null;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      document.removeEventListener('mousemove', onRZMove);
+      document.removeEventListener('mouseup', onRZUp);
+    }
+
+    onMounted(() => {
+      loadCases();
+    });
+
+    return {
+      cases, currentCase, messages, hypotheses, timeline,
+      chatInput, factsInput, loading, genLoading, analyzing, error, activeTab,
+      docContent, chatEl, tabs,
+      selectCase, createCase, updateFacts, startAnalysis, sendMessage,
+      generateDocs, verifyHyp, copyDoc, startRZ, docTitle
+    };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>
