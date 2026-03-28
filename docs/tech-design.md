@@ -1,8 +1,8 @@
 # 小律宝 · 技术设计文档
 
-**版本：** v1.2
-**日期：** 2026-03-24
-**状态：** 草稿
+**版本：** v1.4
+**日期：** 2026-03-25
+**状态：** 进行中
 
 ---
 
@@ -14,6 +14,7 @@
 | v1.1 | 2026-03-24 | 对齐 UI 设计文档：配色系统、时间线、组件清单 |
 | v1.2 | 2026-03-24 | Engineering Review 修改：分离 Hypothesis API、API 路径统一、错误处理、索引说明 |
 | v1.3 | 2026-03-24 | LLM 改用 API+Key 外部接口；配置统一到 config.json |
+| v1.4 | 2026-03-25 | 模块分离完成（hypothesis/timeline/documents 独立 Manager）；前端 API 对接完成（Timeline/假设验证/文书生成）；Word 导出完成（python-docx）；API Base URL 改为 window.location.origin |
 
 ---
 
@@ -22,10 +23,10 @@
 ```
 ┌─────────────────────────────────────────────────────────┐
 │                     前端（三栏工作台）                       │
-│              Vue 3 + Vite + TailwindCSS                   │
-│              本地运行（localhost:5173）                  │
+│              Vue 3 CDN（无构建依赖） + Tailwind CSS CDN     │
+│              访问：http://localhost:8000（后端 serve）       │
 └─────────────────────────┬───────────────────────────────┘
-                           │ HTTP / WebSocket
+                           │ HTTP（同源）
                            ▼
 ┌─────────────────────────────────────────────────────────┐
 │                   FastAPI 后端服务                         │
@@ -33,13 +34,13 @@
 │                                                          │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐ │
 │  │  Hypothesis  │  │  RAG 检索    │  │  文档生成    │ │
-│  │  Manager     │  │  (FAISS)    │  │  (LLM)     │ │
-│  │  (独立模块)  │  │             │  │              │ │
+│  │  Manager     │  │  (FAISS)     │  │  (LLM)       │ │
+│  │  (独立模块)  │  │  search()    │  │  python-docx │ │
 │  └──────────────┘  └──────────────┘  └──────────────┘ │
 │                                                          │
 │  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐ │
 │  │  Timeline    │  │  文档模板    │  │  案例详情    │ │
-│  │  Manager    │  │  Templates  │  │  CaseDetail │ │
+│  │  Manager     │  │  (本地 JSON) │  │              │ │
 │  └──────────────┘  └──────────────┘  └──────────────┘ │
 └─────────────────────────┬───────────────────────────────┘
                            │
@@ -47,18 +48,18 @@
         ▼                 ▼                 ▼
  ┌────────────┐  ┌──────────────┐  ┌──────────────┐
  │   SQLite   │  │  FAISS 索引   │  │  LLM API    │
- │ Case /     │  │ (law+case)  │  │ (one-api /  │
- │ Hypothesis │  │              │  │  DashScope)  │
+ │ Case /     │  │ (law+case)  │  │ (MiniMax)   │
+ │ Hypothesis │  │              │  │              │
  │ Timeline   │  └──────────────┘  └──────────────┘
  │ 元数据       │
  └────────────┘
 ```
 
 **模块说明：**
-- `Hypothesis Manager`：独立模块，调用 RAG 检索，不依赖 RAG 模块内部实现
-- `RAG 检索`：专注向量检索，对外只暴露 `search(query, top_k)` 接口
-- `Timeline Manager`：管理时间线条目
-- `文档生成`：调用 LLM 生成文档草稿
+- `HypothesisManager`：独立模块，调用 `rag.search()` 做假设验证
+- `TimelineManager`：独立模块，管理时间线条目
+- `DocumentManager`：独立模块，调用 LLM 生成文书，python-docx 导出
+- `RAG 检索`：对外暴露 `search(query)` 接口，返回 law + case 检索结果
 
 ---
 
@@ -105,134 +106,171 @@
 ```
 Case（案件）
   ├── id (UUID)
-  ├── name (案件名称)
-  ├── stage (enum: intake/evidence/analysis/filing)
+  ├── title (案件名称)
+  ├── description (描述)
+  ├── facts (案情描述)
+  ├── tags (标签)
   ├── created_at
   └── updated_at
 
 TimelineEntry（时间线条目）
   ├── id (UUID)
   ├── case_id (FK)
-  ├── date (日期)
   ├── content (内容摘要)
+  ├── date (日期)
   └── created_at
 
 Hypothesis（假设）
   ├── id (UUID)
   ├── case_id (FK)
   ├── content (假设内容)
+  ├── description (描述)
   ├── status (enum: pending/verified/falsified/uncertain)
-  ├── verification_result (验证结论)
-  ├── related_cases (相关案例列表)
+  ├── verification_result (验证结论 JSON)
   ├── created_at
   └── updated_at
 
 Document（文档）
   ├── id (UUID)
   ├── case_id (FK)
-  ├── type (enum: evidence_list/risk_report/risk_tips)
-  ├── content (JSON string)
-  ├── status (enum: draft/modified/sent)
-  ├── created_at
+  ├── type (enum: accusation/defense/verdict)
+  ├── title (文书标题)
+  ├── content (文书内容)
+  ├── generated_at
   └── updated_at
-
-Message（对话历史）
-  ├── id (UUID)
-  ├── case_id (FK)
-  ├── role (enum: user/assistant)
-  ├── content (文本)
-  ├── sources (引用来源，JSON string)
-  ├── confidence (enum: high/medium/low)
-  └── created_at
 ```
 
 ### 4.2 Document 内容格式
 
 ```json
 {
-  "type": "evidence_list",
-  "title": "证据需求清单（草稿）",
-  "sections": [
-    {"category": "物证", "items": ["被盗手机实物", "手机购买发票"]},
-    {"category": "书证", "items": ["支付宝转账记录"]}
-  ]
+  "id": "uuid",
+  "case_id": "uuid",
+  "type": "accusation",
+  "title": "证据需求清单",
+  "content": "1. 物证...",
+  "generated_at": "2026-03-25T...",
+  "updated_at": "2026-03-25T..."
 }
 ```
+
+### 4.3 Document 类型映射
+
+| type | 名称 | 说明 |
+|------|------|------|
+| accusation | 证据需求清单 | 基于案情的证据需求 |
+| defense | 风险评估报告 | 诉讼风险分析 |
+| verdict | 诉讼风险提示 | 给当事人的注意事项 |
 
 ---
 
 ## 五、模块边界
 
-### 5.1 Hypothesis Manager（独立模块）
+### 5.1 HypothesisManager
+
+**文件：** `service/hypothesis.py`
 
 **职责：**管理假设的创建、验证、状态更新
 
+**公开方法：**
+- `create(case_id, content, description)` → Hypothesis
+- `list_for_case(case_id)` → List[Hypothesis]
+- `update(hyp_id, updates)` → Hypothesis
+- `delete(hyp_id)` → bool
+- `verify(hyp_id, context)` → VerificationResult（async）
+
 **调用关系：**
 ```
-Hypothesis Manager
-    │ 调用
-    ▼
-RAG 检索模块.search(query, top_k)
+HypothesisManager.verify(hyp_id)
     │
-    ▼
-返回：Top-K 案例列表
+    ├── rag_engine.search(query) → 获取 law + case 检索结果
     │
-    ▼
-LLM 验证假设
+    ├── rag_engine.answer(full_prompt) → LLM 验证分析
     │
-    ▼
-更新 Hypothesis 状态
+    └── db.db_update_hypothesis() → 持久化结果
 ```
 
-**不对外暴露 RAG 内部实现。**
+### 5.2 TimelineManager
 
-### 5.2 RAG 检索模块（独立模块）
+**文件：** `service/timeline.py`
 
-**职责：**向量检索，对外只暴露 `search(query, top_k)` 接口
+**职责：**管理时间线条目
 
-**不管理 Hypothesis、Timeline 等业务数据。**
+**公开方法：**
+- `create(case_id, content, date)` → TimelineEntry
+- `list_for_case(case_id)` → List[TimelineEntry]
+- `delete(entry_id)` → bool
+
+### 5.3 DocumentManager
+
+**文件：** `service/documents.py`
+
+**职责：**文书生成、查询、更新、导出
+
+**公开方法：**
+- `generate(case_id, document_type)` → List[Document]（async）
+- `get_for_case(case_id)` → List[Document]
+- `update(doc_id, updates)` → Document
+- `export_word(doc_id)` → Path
+
+**文书生成逻辑：**
+```
+DocumentManager.generate(case_id)
+    │
+    ├── 加载案情 facts
+    │
+    ├── 构造三类 prompt（accusation/defense/verdict）
+    │
+    ├── rag_engine.answer(prompt) → LLM 生成文书内容
+    │
+    └── 持久化到 data/documents/{case_id}.json
+```
+
+### 5.4 RAG 模块
+
+**文件：** `service/rag.py`
+
+**公开方法：**
+- `search(query, user_type)` → {laws, cases, law_chunks, case_chunks}
+- `answer(question, user_type, conversation_id)` → {answer, sources, related_cases}（async）
 
 ---
 
-## 六、RAG 检索流程
+## 六、API 安全
 
+### 6.1 当前状态
+
+**当前为明文 HTTP，无重放攻击防护。**
+
+MVP 阶段在本地运行，风险可控。生产部署必须加固。
+
+### 6.2 传输层（HTTPS）
+
+生产环境通过 Nginx/Caddy 反向代理启用 HTTPS（TLS 1.2+）。
+
+### 6.3 请求签名 + 时间戳（推荐实现）
+
+**原理：** 每个请求携带签名，服务端验证时间窗口和 nonce。
+
+**请求头：**
 ```
-用户案情描述 / 假设
-        │
-        ▼
-Embedding 模型（text2vec-base-chinese, 768维, MPS加速）
-        │
-        ▼
-向量检索（FAISS IndexFlatIP）
-        │                    │
-        ▼                    ▼
-Top-K 相似案例          Top-K 相关法条
-(case.index)           (law.index)
-        │
-        ▼
-组装 Prompt（案情 + 案例 + 法条）
-        │
-        ▼
-LLM 生成回答（来源 + 置信度标注）
-        │
-        ▼
-返回：回答 + 来源引用 + 置信度
+X-Timestamp: 1743000000        # Unix 秒时间戳
+X-Nonce: random-uuid           # 一次性随机数
+X-Signature: HMAC-SHA256(timestamp + nonce + body, secret_key)
 ```
 
-### 6.1 索引规模与性能
+**服务端验证：**
+1. 检查 `X-Timestamp` 在 ±5 分钟内（防重放）
+2. 检查 `X-Nonce` 未被使用（防重放）
+3. 验证 `X-Signature` 正确（防篡改）
 
-| 索引 | 规模 | 文件大小估算 |
-|------|------|-------------|
-| law.index | 1473部 / ~5万chunk | ~150MB |
-| case.index | ~90万条 | ~2.4GB |
+**实现方式：**
+- 存 nonce：Redis（生产）或内存 dict（单机 MVP）
+- 签名密钥：环境变量 `API_SIGNING_KEY`
 
-**检索延迟：** FAISS IndexFlatIP 扫描 ~90万条，约 500ms-2000ms（取决于硬件）
+### 6.4 JWT 短期令牌（未来扩展）
 
-### 6.2 元数据说明
-
-- `law_meta.json`：JSON 数组，已完整加载到内存
-- `case_meta.json`：JSON Lines 格式（每行一个 JSON），用于展示案例详情
-- **case_meta.json 预估大小：** 90万行 × ~500字节/行 ≈ **450MB+**，读取时需分页/懒加载
+用户认证后下发短效 Token（15 分钟），携带于 `Authorization: Bearer <token>`。
 
 ---
 
@@ -242,10 +280,10 @@ LLM 生成回答（来源 + 置信度标注）
 
 - Collection 资源：`/api/cases`（复数）
 - Member 资源：`/api/cases/{id}`（单数）
-- Sub-collection：`/api/cases/{id}/messages`
-- Action 动词：`/api/cases/{id}/chat`（特例）
+- Sub-collection：`/api/cases/{id}/hypotheses`、`/api/cases/{id}/timeline`
+- Action 动词：`/api/cases/{id}/chat`、`/api/hypotheses/{id}/verify`
 
-### 7.2 核心接口
+### 7.2 核心接口（已实现）
 
 **Case 管理**
 
@@ -270,13 +308,7 @@ LLM 生成回答（来源 + 置信度标注）
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | POST | `/api/cases/{id}/chat` | 发送消息，获取 Copilot 回答 |
-| GET | `/api/cases/{id}/messages` | 获取对话历史 |
-
-**案情分析**
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/api/cases/{id}/analysis` | 获取案情初步分析（不创建对话）|
+| POST | `/api/chat` | 通用法律问答 |
 
 **假设验证**
 
@@ -284,9 +316,9 @@ LLM 生成回答（来源 + 置信度标注）
 |------|------|------|
 | GET | `/api/cases/{id}/hypotheses` | 获取假设列表 |
 | POST | `/api/cases/{id}/hypotheses` | 添加假设 |
-| POST | `/api/hypotheses/{id}/verify` | 验证假设（调用 RAG + LLM）|
-| PATCH | `/api/hypotheses/{id}` | 更新假设（修改内容/状态）|
+| PUT | `/api/hypotheses/{id}` | 更新假设 |
 | DELETE | `/api/hypotheses/{id}` | 删除假设 |
+| POST | `/api/hypotheses/{id}/verify` | 验证假设（调用 RAG + LLM）|
 
 **文档**
 
@@ -294,30 +326,31 @@ LLM 生成回答（来源 + 置信度标注）
 |------|------|------|
 | GET | `/api/cases/{id}/documents` | 获取文档列表 |
 | POST | `/api/cases/{id}/documents/generate` | 生成全部三份文档 |
-| POST | `/api/cases/{id}/documents/generate/{type}` | 生成指定类型文档 |
-| PUT | `/api/documents/{id}` | 更新文档内容 |
-| DELETE | `/api/documents/{id}` | 删除文档 |
-| GET | `/api/documents/{id}/export` | 导出 Word（python-docx）|
-
-**案例**
-
-| 方法 | 路径 | 说明 |
-|------|------|------|
-| GET | `/api/cases/detail/{case_id}` | 获取案例详情（CAIL 数据，需分页）|
+| PUT | `/api/documents/{id}` | 更新文档 |
+| GET | `/api/documents/{id}/export` | 导出 Word（.docx）|
 
 **系统**
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
 | GET | `/api/health` | 健康检查 |
-| GET | `/api/indexes/status` | 索引状态 + 记录数 |
+| GET | `/api/indexes/status` | 索引状态 |
+
+**法律库**
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/laws` | 法律列表 |
+| GET | `/api/laws/{title}` | 法律详情 |
 
 ### 7.3 Chat 请求体
 
 ```json
 // POST /api/cases/{id}/chat
 {
-  "message": "对方趁我不注意拿走了我的手机"
+  "question": "对方趁我不注意拿走了我的手机",
+  "user_type": "lawyer",
+  "conversation_id": "可选"
 }
 ```
 
@@ -326,38 +359,12 @@ LLM 生成回答（来源 + 置信度标注）
 ```json
 {
   "answer": "根据相似案例分析...",
-  "legal_analysis": {
-    "定性": "盗窃罪",
-    "量刑范围": "3年以下",
-    "置信度": "high"
-  },
-  "sources": [
-    {
-      "type": "case",
-      "case_id": "CAIL-2023-xxxxx",
-      "fact": "案情摘要...",
-      "result": "判决结果...",
-      "similarity": 0.82,
-      "confidence": "high"
-    }
-  ],
-  "progress": {
-    "retrieved_cases": 72341,
-    "total_cases": 900000
-  }
+  "sources": [...],
+  "related_cases": [...],
+  "conversation_id": "uuid",
+  "elapsed_seconds": 1.23
 }
 ```
-
-### 7.5 假设验证请求体
-
-```json
-// POST /api/hypotheses/{id}/verify
-{
-  "message": "如果对方有监控录像"
-}
-```
-
-**响应：** 同 Chat 响应体，包含假设验证结果。
 
 ---
 
@@ -369,31 +376,17 @@ LLM 生成回答（来源 + 置信度标注）
 // GET /api/health
 {
   "status": "degraded",
-  "llm": "unavailable",
-  "message": "LLM 服务未配置，请检查 one-api 或 DashScope 配置"
+  "llm_available": false,
+  "indexes_loaded": {"law": true, "case": true}
 }
 ```
 
-**API 响应：** 返回友好的错误信息，而非 500 堆栈。
+### 8.2 索引未加载
 
-### 8.2 FAISS 索引不存在
-
-**API 响应：**
 ```json
 {
   "error": "index_not_ready",
-  "message": "案例索引正在构建中，请稍后再试",
-  "status": "case_index_building"
-}
-```
-
-### 8.3 索引构建中
-
-**GET /api/indexes/status**
-```json
-{
-  "law_index": {"loaded": true, "records": 50000},
-  "case_index": {"loaded": false, "status": "building", "progress": 45}
+  "message": "案例索引未加载"
 }
 ```
 
@@ -403,62 +396,39 @@ LLM 生成回答（来源 + 置信度标注）
 
 ### 9.1 组件结构
 
+**实际文件：** `index.html`（Vue 3 CDN 单文件，无构建依赖）
+
+**技术栈：**
+- Vue 3（CDN prod）
+- Tailwind CSS（CDN）
+- 无构建工具、无 npm
+
+**目录结构：**
 ```
-src/
-├── components/
-│   ├── layout/
-│   │   ├── ThreeColumnLayout.vue
-│   │   └── WelcomeGuide.vue
-│   ├── left/
-│   │   ├── LeftPanel.vue
-│   │   ├── CaseList.vue
-│   │   ├── CaseCard.vue
-│   │   ├── CaseInput.vue
-│   │   ├── Timeline.vue
-│   │   └── TimelineEntry.vue
-│   ├── center/
-│   │   ├── CenterPanel.vue
-│   │   ├── ChatWindow.vue
-│   │   ├── ChatMessage.vue
-│   │   ├── ChatInput.vue
-│   │   ├── CaseCards.vue
-│   │   ├── CaseCard.vue
-│   │   ├── SourceHighlight.vue
-│   │   ├── HypothesisList.vue
-│   │   ├── HypothesisCard.vue
-│   │   └── LoadingIndicator.vue
-│   ├── right/
-│   │   ├── RightPanel.vue
-│   │   ├── DocumentTabs.vue
-│   │   ├── DocumentEditor.vue
-│   │   ├── EvidenceListDoc.vue
-│   │   ├── RiskReportDoc.vue
-│   │   ├── RiskTipsDoc.vue
-│   │   └── DocumentActions.vue
-│   └── common/
-│       ├── Modal.vue
-│       ├── Button.vue
-│       └── Tooltip.vue
-├── stores/
-│   ├── caseStore.ts
-│   ├── chatStore.ts
-│   ├── hypothesisStore.ts
-│   └── documentStore.ts
-├── services/
-│   └── api.ts
-└── styles/
-    └── tokens.css
+web/                          # ⚠️ 未使用（React 旧项目）
+index.html                    # ✅ 当前使用的主前端（Vue3 CDN）
+vendor/                       # 备用的 React 库文件
 ```
 
-### 9.2 组件状态对照
+### 9.2 API 对接现状
 
-| 组件 | 状态 | 视觉 |
-|------|------|------|
-| CaseList | 空 | "创建第一个案件" |
-| ChatWindow | 空 | 欢迎语 |
-| ChatWindow | 加载中 | 打字效果 + 进度 |
-| DocumentTabs | 无文档 | 引导提示 |
-| DocumentTabs | 已修改 | Tab 图标蓝色 |
+| 功能 | 前端状态 | 后端 API |
+|------|---------|---------|
+| 案件列表 | ✅ 对接完成 | GET /api/cases |
+| 创建案件 | ✅ 对接完成 | POST /api/cases |
+| 选择案件 | ✅ 对接完成 | GET /api/cases/{id} |
+| 保存案情 | ✅ 对接完成 | PUT /api/cases/{id} |
+| 开始分析（Chat） | ✅ 对接完成 | POST /api/cases/{id}/chat |
+| 假设列表 | ✅ 对接完成 | GET /api/cases/{id}/hypotheses |
+| 添加假设 | ✅ 对接完成 | POST /api/cases/{id}/hypotheses |
+| 验证假设 | ✅ 对接完成 | POST /api/hypotheses/{id}/verify |
+| 时间线加载 | ✅ 对接完成 | GET /api/cases/{id}/timeline |
+| 添加时间线 | ✅ 对接完成 | POST /api/cases/{id}/timeline |
+| 删除时间线 | ✅ 对接完成 | DELETE /api/timeline/{id} |
+| 生成文书 | ✅ 对接完成 | POST /api/cases/{id}/documents/generate |
+| Word 导出 | ✅ 对接完成 | GET /api/documents/{id}/export |
+
+**API_BASE：** `window.location.origin + '/api'`（相对路径，同源）
 
 ---
 
@@ -466,18 +436,14 @@ src/
 
 | 组件 | 选型 | 说明 |
 |------|------|------|
-| 前端框架 | Vue 3 + Vite | 轻量，本地开发快 |
-| UI 样式 | TailwindCSS | 快速构建 |
-| 状态管理 | Pinia | Vue 3 官方推荐 |
+| 前端框架 | Vue 3 CDN | 无构建依赖，单文件 |
 | 后端 | FastAPI (Python) | RAG 核心 |
-| 数据库 | SQLite | MVP 本地，不需要 PostgreSQL |
+| 数据库 | SQLite | MVP 本地 |
 | 向量库 | FAISS | 本地向量检索 |
 | Embedding | shibing624/text2vec-base-chinese | 768维，MPS 加速 |
-| Embedding（后续） | 法律数据微调 | 1000条标注数据即可 |
-| LLM | one-api / DashScope | 统一接口 |
-| 文档编辑 | tiptap / quill | MVP 富文本编辑 |
-| 文档导出 | python-docx | 后端生成 .docx |
-| 文档编辑（扩展） | OnlyOffice | Docker 自建，替换富文本组件 |
+| LLM | MiniMax-M2.5 | API Base: api.minimaxi.com |
+| 文档导出 | python-docx | Word .docx 生成 |
+| API 密钥 | 环境变量 | MINIMAX_API_KEY |
 
 ---
 
@@ -487,102 +453,124 @@ src/
 
 ```bash
 # Python
-fastapi
-uvicorn
-faiss-cpu
-sentence-transformers
+fastapi>=0.109.0
+uvicorn>=0.27.0
+faiss-cpu>=1.7.4
+sentence-transformers>=2.2.2
 httpx
+pydantic>=2.0.0
 pydantic-settings
-python-docx
+python-docx>=1.1.2
 
-# Node.js
+# Node.js（前端构建工具，非必需）
 node >= 18
-vue@3
-vite
-tailwindcss
-pinia
-@vueuse/core
-@tiptap/vue-3  # 富文本编辑
 ```
 
 ### 11.2 启动命令
 
 ```bash
-# 后端
 cd ~/projects/law-rag
-source .venv/bin/activate
-python -m uvicorn service.main:app --reload --port 8000
 
-# 前端
-cd ~/projects/law-rag/web
-npm install && npm run dev
+# 设置 API Key
+export MINIMAX_API_KEY="你的key"
+
+# 启动后端
+HF_HUB_OFFLINE=1 .venv/bin/python -m uvicorn service.main:app --reload --port 8000
+
+# 访问
+open http://localhost:8000
 ```
 
 ### 11.3 目录结构
 
 ```
 ~/projects/law-rag/
-├── service/              # FastAPI 后端
-│   ├── main.py
-│   ├── rag.py           # RAG 检索（独立接口）
-│   ├── hypothesis.py     # Hypothesis Manager（独立）
-│   ├── timeline.py       # Timeline Manager
-│   ├── documents.py     # 文档生成
+├── index.html              # Vue3 前端（主）
+├── web/                    # ⚠️ React 旧项目（未使用）
+├── vendor/                 # 备用 React 库
+├── service/
+│   ├── main.py           # FastAPI 路由层
+│   ├── rag.py            # RAG 引擎
+│   ├── hypothesis.py       # HypothesisManager ✅
+│   ├── timeline.py         # TimelineManager ✅
+│   ├── documents.py       # DocumentManager ✅
 │   ├── faiss_store.py
-│   ├── config.py
-│   └── templates/       # 文档模板
+│   ├── db.py
+│   └── config.py
 ├── scripts/
 │   ├── build_case_index.py
+│   ├── build_law_index.py
 │   └── embed_utils.py
 ├── data/
-│   ├── indexes/         # FAISS 索引
-│   └── laws/
-├── web/                # 前端
-│   └── src/
-└── docs/
+│   ├── indexes/
+│   │   ├── law.index     ✅ 48,951 chunks
+│   │   └── case.index    ✅ 853,238 条
+│   ├── documents/        # 文书存储
+│   ├── exports/           # Word 导出目录
+│   ├── laws/             # 法规原文 .md
+│   └── xiaolvbao.db      # SQLite
+├── docs/
+└── config.json           # ⚠️ 已加入 .gitignore
 ```
 
 ---
 
-## 十二、索引构建现状
+## 十二、索引现状
 
 | 索引 | 状态 | 规模 | 路径 |
 |------|------|------|------|
-| law.index | ✅ 已就绪 | 1473部 / ~5万chunk | `data/indexes/law.index` |
-| case.index | 🔄 重建中 | ~90万条 | `data/indexes/case.index` |
+| law.index | ✅ 已就绪 | 48,951 chunks | `data/indexes/law.index` |
+| case.index | ✅ 已就绪 | 853,238 条 | `data/indexes/case.index` |
 
 ---
 
 ## 十三、待完成项
 
-### P0
+### P0（已完成 ✅）
 
-- [ ] case.index 重建完成
-- [ ] LLM 接口接入（one-api / DashScope）
-- [ ] hypothesis.py 独立模块（调用 RAG）
-- [ ] `/api/cases/{id}/chat` 接入 LLM
-- [ ] `/api/hypotheses/{id}/verify` 假设验证 API
-- [ ] `/api/cases/{id}/documents/generate` 文档生成
-- [ ] 三栏前端基础布局
-- [ ] Case 列表 + ChatWindow
+- [x] law.index / case.index 索引构建
+- [x] LLM 接口接入（MiniMax-M2.5）
+- [x] hypothesis.py 独立模块
+- [x] `/api/cases/{id}/chat` 接入 LLM
+- [x] `/api/hypotheses/{id}/verify` 假设验证 API
+- [x] `/api/cases/{id}/documents/generate` 文档生成
+- [x] 前端三栏基础布局（Vue3 CDN）
+- [x] Case 列表 + ChatWindow
+- [x] Timeline 前端对接
+- [x] Word 导出（python-docx）
 
-### P1
+### P1（进行中）
 
-- [ ] Timeline 模块
-- [ ] DocumentTabs + 富文本编辑（tiptap）
-- [ ] Word 导出（python-docx）
-- [ ] 来源引用悬停卡片
-- [ ] 案例详情分页加载
-- [ ] `/api/indexes/status` 索引状态 API
-- [ ] 错误处理（LLM 不可用 / 索引构建中）
-
-### P2
-
-- [ ] WebSocket 流式输出
+- [ ] 前端富文本编辑（tiptap / Quill）
 - [ ] OnlyOffice 集成（Docker）
-- [ ] 响应式布局（平板）
+- [ ] WebSocket 流式输出
+- [ ] 来源引用悬停卡片
+
+### P2（未来）
+
+- [ ] API 安全：请求签名 + 时间戳（防重放攻击）
+- [ ] 用户认证 + JWT
 - [ ] Embedding 模型法律数据微调
+- [ ] 响应式布局（平板）
+- [ ] 云端部署（Docker Compose / K8s）
 
 ---
 
-*技术设计文档 v1.2，与 PRD v1.1 / UI Design v1.0 对齐。*
+## 十四、安全说明
+
+当前 MVP 前后端通信为明文 HTTP（本地 localhost），存在以下风险：
+
+| 风险 | 等级 | 说明 |
+|------|------|------|
+| 重放攻击 | 中 | 攻击者截获请求可重放 |
+| 中间人窃听 | 低 | 本地 localhost 攻击面小 |
+| 请求篡改 | 中 | 无签名验证 |
+
+**生产环境必须实现：**
+1. HTTPS 传输加密
+2. 请求签名 + 时间戳 + nonce（防重放）
+3. 用户认证（JWT）
+
+---
+
+*技术设计文档 v1.4，与 PRD v1.1 / UI Design v1.0 对齐。*

@@ -309,6 +309,18 @@ class RAGEngine:
 
         return prompt
 
+    def search(self, query: str, user_type: str = "lawyer") -> Dict[str, Any]:
+        """执行检索并返回结构化上下文。"""
+        laws = self.retrieve_laws(query)
+        cases = self.retrieve_cases(query)
+        return {
+            "laws": laws,
+            "cases": cases,
+            "law_chunks": self.format_law_chunks(laws),
+            "case_chunks": self.format_case_chunks(cases),
+            "user_type": user_type,
+        }
+
     async def answer(
         self,
         question: str,

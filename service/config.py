@@ -61,6 +61,8 @@ class Settings(BaseSettings):
         "LLM_API_KEY",
         _get_json_value("LLM_API_KEY", "sk-empty")
     )
+    # MiniMax API Key（从 .env 读取，config.json 用 ENV:MINIMAX_API_KEY 引用）
+    MINIMAX_API_KEY: str = ""
     LLM_MODEL: str = os.getenv(
         "LLM_MODEL",
         _get_json_value("LLM_MODEL", "gpt-3.5-turbo")

@@ -7,6 +7,7 @@ SQLite 数据库模块
 import json
 import sqlite3
 from pathlib import Path
+from datetime import datetime
 
 DB_PATH = Path(__file__).parent.parent / "data" / "xiaolvbao.db"
 
@@ -222,6 +223,16 @@ def db_update_hypothesis(hyp_id: str, updates: dict) -> dict:
     conn.commit()
     conn.close()
     return db_get_hypothesis(hyp_id)
+
+
+def db_delete_hypothesis(hyp_id: str) -> bool:
+    """删除假设"""
+    conn = get_db()
+    cursor = conn.execute("DELETE FROM hypotheses WHERE id = ?", (hyp_id,))
+    conn.commit()
+    deleted = cursor.rowcount > 0
+    conn.close()
+    return deleted
 
 
 # ============ Timeline ============
