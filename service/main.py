@@ -502,11 +502,8 @@ if web_path.exists():
 @app.get("/")
 async def root():
     web_index = web_path / "index.html"
-    root_index = Path(__file__).parent.parent / "index.html"
     if web_index.exists():
         return FileResponse(str(web_index))
-    if root_index.exists():
-        return FileResponse(str(root_index))
     return {"message": "法律问答 RAG 系统 + 小律宝", "version": "1.0.0"}
 
 
